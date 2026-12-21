@@ -1,0 +1,8 @@
+tools/
+build/
+*.apk
+*.jks
+local.properties
+.gradle/
+app/build/
+*.idsig
