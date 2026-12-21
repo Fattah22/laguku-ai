@@ -1,0 +1,42 @@
+name: Build & Rilis APK LaguKu AI
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Ambil versi
+        id: v
+        run: echo "ver=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT
+      - name: Siapkan keystore tetap (agar pembaruan online bisa menimpa versi lama)
+        env: { KS_B64: "${{ secrets.RELEASE_KEYSTORE_B64 }}" }
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > $RUNNER_TEMP/laguku-release.jks; echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/laguku-release.jks" >> $GITHUB_ENV; fi
+      - name: Build release APK
+        env:
+          RELEASE_KEYSTORE_PASSWORD: "${{ secrets.RELEASE_KEYSTORE_PASSWORD }}"
+          RELEASE_KEY_ALIAS: laguku
+          RELEASE_KEY_PASSWORD: "${{ secrets.RELEASE_KEYSTORE_PASSWORD }}"
+        run: gradle :app:assembleRelease --stacktrace
+      - name: Siapkan APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/LaguKu-AI-${{ steps.v.outputs.ver }}.apk"
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with: { name: LaguKu-AI-apk, path: out/*.apk }
+      - name: Terbitkan rilis (pembaruan online aplikasi)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG="v${{ steps.v.outputs.ver }}"
+          gh release create "$TAG" out/*.apk --title "LaguKu AI $TAG" --notes "APK langsung. Aplikasi lama akan menawarkan pembaruan online ke versi ini." || \
+          gh release upload "$TAG" out/*.apk --clobber
